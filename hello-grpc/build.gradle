@@ -1,0 +1,118 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'com.google.protobuf' version '0.9.5'
+    id 'idea'
+}
+
+repositories {
+    mavenCentral()
+}
+
+// grpc-java 源码只在本机保存，不进版本库；直接从目录编译，方便断点调试内部实现。
+def grpcSourceDir = file('../grpc-java-1.86.0')
+if (!new File(grpcSourceDir, 'api/src/main/java').isDirectory()) {
+    throw new GradleException("未找到 grpc-java 源码：${grpcSourceDir}\n请先把 grpc-java 1.86.0 解压到项目根目录的 grpc-java-1.86.0 文件夹。")
+}
+
+def grpcJavaDirs = [
+        'api/src/main/java',
+        'api/src/context/java',
+        'core/src/main/java',
+        'stub/src/main/java',
+        'protobuf/src/main/java',
+        'protobuf-lite/src/main/java',
+        'netty/src/main/java',
+        'util/src/main/java',
+]
+
+def grpcResourceDirs = [
+        'core/src/main/resources',
+        'netty/src/main/resources',
+        'util/src/main/resources',
+]
+
+sourceSets {
+    main {
+        java {
+            // 用 += 保留 protobuf 插件加入的生成源码目录
+            srcDirs += grpcJavaDirs.collect { new File(grpcSourceDir, it).absolutePath }
+            srcDirs += [
+                    "$buildDir/generated/sources/proto/main/java",
+                    "$buildDir/generated/sources/proto/main/grpc",
+            ]
+        }
+        resources {
+            srcDirs += grpcResourceDirs.collect { new File(grpcSourceDir, it).absolutePath }
+        }
+    }
+}
+
+def protobufVersion = '3.25.9'
+def grpcVersion = '1.86.0'
+def nettyVersion = '4.2.17.Final'
+
+dependencies {
+    // grpc-java 源码编译所需的第三方依赖（不含任何 grpc 二进制包）
+    implementation 'com.google.code.findbugs:jsr305:3.0.2'
+    implementation 'com.google.errorprone:error_prone_annotations:2.51.0'
+    implementation 'org.codehaus.mojo:animal-sniffer-annotations:1.28'
+    implementation 'com.google.android:annotations:4.1.1.4'
+    implementation 'com.google.guava:guava:33.7.2-android'
+    implementation 'com.google.code.gson:gson:2.15.0'
+    implementation 'io.perfmark:perfmark-api:0.27.0'
+    implementation "com.google.protobuf:protobuf-java:${protobufVersion}"
+    implementation 'com.google.api.grpc:proto-google-common-protos:2.64.1'
+    implementation "io.netty:netty-codec-http2:${nettyVersion}"
+    implementation "io.netty:netty-handler-proxy:${nettyVersion}"
+    implementation "io.netty:netty-transport-native-unix-common:${nettyVersion}"
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${protobufVersion}"
+    }
+    plugins {
+        grpc {
+            artifact = "io.grpc:protoc-gen-grpc-java:${grpcVersion}"
+        }
+    }
+    generateProtoTasks {
+        all()*.plugins { grpc {} }
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn tasks.named('generateProto')
+}
+
+// core/netty/util 都带 ServiceLoader 文件，保留先出现的 core 提供者即可
+tasks.named('processResources') {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+application {
+    mainClass = 'hello.Server'
+}
+
+tasks.register('runClient', JavaExec) {
+    group = 'application'
+    description = '运行 gRPC 客户端；可用 -PclientArgs="localhost:50051 world" 传参'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'hello.Client'
+    def args = project.hasProperty('clientArgs')
+            ? project.property('clientArgs').toString().split(/\s+/).toList()
+            : ['localhost:50051', 'world']
+    setArgs(args)
+}
+
+idea {
+    module {
+        downloadJavadoc = false
+        downloadSources = false
+    }
+}
