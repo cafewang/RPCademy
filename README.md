@@ -84,3 +84,14 @@ java -cp "build/install/hello-grpc/lib/*" hello.Client      # 终端 2
 2. 因为 gRPC 源码目录已经加入 `sourceSets.main.java`，它们会作为源码根目录出现在模块里，可以直接在 `Server.java` / `Client.java` 以及 `grpc-java-1.86.0/core/src/main/java/io/grpc/internal/` 下的类上打断点。
 3. 运行配置选 `hello.Server`（application 插件默认主类），另一个配置选 `hello.Client`；或在 Gradle 面板运行 `run` 和 `runClient` 的调试模式。
 4. 修改 grpc-java 源码目录中的代码后重新构建即可生效（该目录不进 Git，改动只对本地生效）。
+
+## 在 VS Code 中调试
+
+只需要 **Debugger for Java**（`vscjava.vscode-java-debug`，已包含在 Extension Pack for Java 中）和 JDK 17+，不需要额外的调试配置文件。
+
+1. 用 VS Code **打开文件夹 `hello-grpc/`**，信任工作区，等待 Java 扩展识别 Gradle 项目并下载依赖。
+2. 在 `Server.java`、`Client.java` 行号旁打断点。若想进入 gRPC 内部实现，也可以打开 `../grpc-java-1.86.0/core/src/main/java/io/grpc/internal/` 下的文件打断点。
+3. 打开 `Server.java`，`main()` 上方会出现 `Run | Debug` 链接，点 **Debug** 启动服务端；看到终端输出 `gRPC server started on port 50051` 后，打开 `Client.java` 同样点 **Debug** 启动客户端（不传参数时默认连 `localhost:50051`、名字 `world`）。
+4. 命中断点后用 F10（Step Over）/ F11（Step Into）单步，在 VARIABLES / WATCH 中查看变量。
+
+常见问题：断点显示为空心圆说明源码没关联上，确认已等待 Gradle 导入完成。改完 gRPC 源码后重新启动调试会话即可生效。
